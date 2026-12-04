@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>教學材料紀錄 及 功課測驗封面生成</title>
+  <!-- 引入 SortableJS 支援桌面滑鼠與 iPad/手機觸控拖曳排序 -->
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
   <style>
     :root {
       --primary: #2563eb;
@@ -22,11 +24,11 @@
     }
 
     .container {
-      max-width: 1160px;
+      max-width: 1220px;
       margin: 0 auto;
     }
 
-    /* 🔒 全新登入、註冊與變更 PIN 遮罩 */
+    /* 🔒 登入、註冊與變更 PIN 遮罩 */
     #login-overlay {
       position: fixed;
       top: 0; left: 0; width: 100%; height: 100%;
@@ -121,7 +123,7 @@
       background: #fef2f2;
       padding: 8px 12px;
       border-radius: 6px;
-      border: 1px solid #fee2e2;
+      border: 1px solid #fee2f2;
     }
 
     .loading-notice {
@@ -131,6 +133,35 @@
       font-weight: bold;
       margin-top: 10px;
       display: none;
+    }
+
+    /* ✏️ 編輯單筆材料彈窗 (Modal) */
+    #edit-modal-overlay {
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 9500;
+      padding: 16px;
+      box-sizing: border-box;
+    }
+
+    .modal-card {
+      background: white;
+      border-radius: 10px;
+      padding: 22px 26px;
+      width: 100%;
+      max-width: 560px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.25);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
     }
 
     /* 頂部管理區 */
@@ -169,7 +200,7 @@
 
     .form-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
       gap: 10px;
       margin-bottom: 14px;
     }
@@ -207,7 +238,12 @@
 
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-primary:hover { background: var(--primary-hover); }
-    .btn-danger { background: #ef4444; color: #fff; padding: 4px 7px; font-size: 12px; }
+    .btn-secondary { background: #e2e8f0; color: #334155; }
+    .btn-secondary:hover { background: #cbd5e1; }
+    .btn-edit { background: #f59e0b; color: #fff; padding: 4px 8px; font-size: 12px; }
+    .btn-edit:hover { background: #d97706; }
+    .btn-danger { background: #ef4444; color: #fff; padding: 4px 8px; font-size: 12px; }
+    .btn-danger:hover { background: #dc2626; }
 
     .quick-box {
       background: #f8fafc;
@@ -256,12 +292,27 @@
 
     th, td {
       border: 1px solid var(--border-color);
-      padding: 7px 9px;
+      padding: 7px 8px;
       text-align: left;
       font-size: 13px;
     }
 
     th { background-color: var(--bg-gray); }
+
+    /* 拖曳排序樣式 */
+    .drag-handle {
+      cursor: grab;
+      color: #94a3b8;
+      font-size: 16px;
+      text-align: center;
+      user-select: none;
+    }
+    .drag-handle:hover { color: #334155; }
+    .drag-handle:active { cursor: grabbing; }
+    .sortable-ghost {
+      background-color: #dbeafe !important;
+      opacity: 0.85;
+    }
 
     .filter-bar {
       display: flex;
@@ -270,7 +321,20 @@
       background: #e0e7ff;
       padding: 10px 14px;
       border-radius: 6px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .sub-filter-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      padding: 9px 14px;
+      border-radius: 6px;
+      margin-bottom: 10px;
       flex-wrap: wrap;
       gap: 10px;
     }
@@ -439,7 +503,7 @@
 <body>
 
   <!-- 🔒 登入 / 註冊 / 變更 PIN 彈窗 -->
-  <div id="login-overlay">
+  <div id="login-overlay" class="no-print">
     <div class="login-card">
       <div class="tab-header">
         <button id="tab-login" class="tab-btn active" onclick="switchTab('login')">教師登入</button>
@@ -457,12 +521,12 @@
       <!-- 舊 PIN (僅在變更 PIN 模式顯示) -->
       <div class="login-field" id="oldPinField" style="display: none;">
         <label for="loginOldPin">原安全 PIN 碼 (舊密碼)</label>
-        <input type="text" inputmode="numeric" id="loginOldPin" class="login-input" placeholder="••••">
+        <input type="password" inputmode="numeric" id="loginOldPin" class="login-input" placeholder="••••">
       </div>
 
       <div class="login-field">
         <label for="loginPin" id="pinLabel">個人安全 PIN 碼</label>
-        <input type="text" inputmode="numeric" id="loginPin" class="login-input" placeholder="••••">
+        <input type="password" inputmode="numeric" id="loginPin" class="login-input" placeholder="••••">
       </div>
       
       <div id="loginErrorMsg" class="error-box"></div>
@@ -472,13 +536,60 @@
     </div>
   </div>
 
+  <!-- ✏️ 編輯單筆材料細節彈窗 -->
+  <div id="edit-modal-overlay" class="no-print">
+    <div class="modal-card">
+      <h3 style="margin-bottom: 14px;">✏️ 修正派發材料細節</h3>
+      <input type="hidden" id="editItemId">
+      <div class="form-grid" style="grid-template-columns: repeat(2, 1fr);">
+        <div class="form-group">
+          <label for="editClass">適用班別</label>
+          <select id="editClass"></select>
+        </div>
+        <div class="form-group">
+          <label for="editPeriod">所屬時期 (Period)</label>
+          <select id="editPeriod"></select>
+        </div>
+        <div class="form-group">
+          <label for="editCategory">封面歸類</label>
+          <select id="editCategory">
+            <option value="功課">功課 (Table A)</option>
+            <option value="測驗">測驗 (Table B)</option>
+            <option value="其他">其他 (Table C)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="editDate">派發日期</label>
+          <input type="date" id="editDate">
+        </div>
+        <div class="form-group">
+          <label for="editType">材料類型</label>
+          <select id="editType"></select>
+        </div>
+        <div class="form-group">
+          <label for="editUnit">課題 / 單元</label>
+          <input type="text" id="editUnit" placeholder="例: Ch 1, 基礎訓練">
+        </div>
+        <div class="form-group" style="grid-column: span 2;">
+          <label for="editName">項目名稱</label>
+          <input type="text" id="editName" placeholder="例: HW 1.1, Ex 3">
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeEditModal()">取消</button>
+        <button id="saveEditBtn" class="btn-primary" onclick="saveEditedMaterial()">💾 儲存修改並同步</button>
+      </div>
+    </div>
+  </div>
+
   <div class="container" id="main-content" style="display: none;">
     <div class="no-print">
       <!-- 頂部資訊列 -->
       <div class="teacher-bar">
-        <div style="display: flex; align-items: center; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
           <span style="font-size: 14.5px; font-weight: bold;">👤 目前登入老師：</span>
           <span id="activeTeacherName" style="background: #3b82f6; color: white; padding: 3px 10px; border-radius: 4px; font-weight: bold; font-size: 14px;">-</span>
+          <span style="font-size: 12px; color: #cbd5e1;">（已綁定個人專屬 Google Sheet 工作表）</span>
         </div>
         <button onclick="handleLogout()" style="padding: 5px 12px; font-size: 13px; background: #ef4444; color: white; font-weight: bold;">登出系統</button>
       </div>
@@ -488,9 +599,9 @@
       <!-- 系統設定區 -->
       <details class="card" open>
         <summary style="font-weight: bold; cursor: pointer; color: var(--primary);">⚙️ 系統設定（管理班別、學期階段、科目清單、材料類型） <span style="font-size: 12px; font-weight: normal; color: #64748b;">(自動存入 Google Sheet「清單」)</span></summary>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 14px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin-top: 14px;">
           
-          <!-- 1. 班別清單 (無預設) -->
+          <!-- 1. 班別清單 -->
           <div>
             <strong>🏫 班別清單</strong>
             <div style="display: flex; gap: 5px; margin-top: 5px;">
@@ -541,7 +652,7 @@
             <div id="periodListTags" class="tag-container"></div>
           </div>
 
-          <!-- 3. 科目清單 (無預設) -->
+          <!-- 3. 科目清單 -->
           <div>
             <strong>📖 科目清單</strong>
             <div style="display: flex; gap: 5px; margin-top: 5px;">
@@ -629,11 +740,12 @@
             <input type="text" id="itemName" placeholder="例: HW 1.1, Ex 3">
           </div>
         </div>
-        <button id="addBtn" class="btn-primary" onclick="addMaterial()">儲存並同步至 Google Sheet「派發材料」</button>
+        <button id="addBtn" class="btn-primary" onclick="addMaterial()">儲存並同步至個人工作表</button>
       </div>
 
-      <!-- 材料清單與篩選 -->
+      <!-- 材料清單、多維度篩選與封面生成控制 -->
       <div class="card">
+        <!-- 主過濾列（決定封面目標班別、時期、科目） -->
         <div class="filter-bar">
           <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
             <div>
@@ -651,20 +763,56 @@
           </div>
           <div style="display: flex; gap: 8px; align-items: center;">
             <span>老師代號：</span>
-            <input type="text" id="teacherInitials" value="YTW" style="width: 55px; padding: 4px 6px;" onchange="saveCoverSettings()" readonly>
+            <input type="text" id="teacherInitials" value="YTW" style="width: 55px; padding: 4px 6px;" readonly>
             <button onclick="fetchSheetData()" style="background: white; border: 1px solid #cbd5e1; padding: 4px 8px;">🔄 重新整理</button>
           </div>
         </div>
 
-        <!-- 封面語言與列印控制列 -->
-        <div style="background: #f1f5f9; padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-          <div style="display: flex; gap: 15px; align-items: center;">
-            <strong>🌐 封面語言：</strong>
-            <label><input type="radio" name="coverLang" value="EN" checked onchange="saveCoverSettings()"> 英文版</label>
-            <label><input type="radio" name="coverLang" value="ZH" onchange="saveCoverSettings()"> 中文版</label>
+        <!-- 進階課業篩選與排序工具列 -->
+        <div class="sub-filter-bar">
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <span style="font-size: 13px; font-weight: bold; color: #334155;">🔍 清單篩選：</span>
+            <select id="filterCategory" onchange="renderTable()" style="background: white;">
+              <option value="ALL">全部歸類</option>
+              <option value="功課">只看：功課</option>
+              <option value="測驗">只看：測驗</option>
+              <option value="其他">只看：其他</option>
+            </select>
+            <select id="filterStatus" onchange="renderTable()" style="background: white;">
+              <option value="ALL">全部批改進度</option>
+              <option value="UNCOLLECTED">⏳ 未收回</option>
+              <option value="UNGRADED">📝 已收回未批改</option>
+              <option value="GRADED">✅ 已完成批改</option>
+            </select>
+            <input type="text" id="filterKeyword" oninput="renderTable()" placeholder="搜尋類型 / 課題 / 名稱..." style="width: 175px; background: white;">
+            <button class="btn-secondary" onclick="resetSubFilters()" style="padding: 5px 10px; font-size: 12px;">清除篩選</button>
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <span style="font-size: 12px; color: #64748b;">💡 按住左側 <strong>☰</strong> 可上下拖曳自訂封面次序</span>
+            <button class="btn-secondary" onclick="sortByDateAndSave()" style="padding: 5px 10px; font-size: 12px;" title="將目前顯示的課業依日期由舊到新重新排列">📅 依日期重排</button>
+          </div>
+        </div>
+
+        <!-- 封面模式、語言與列印控制列 -->
+        <div style="background: #f1f5f9; padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+          <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
+            <div>
+              <strong>📄 封面模式：</strong>
+              <select id="coverMode" onchange="saveCoverSettings()" style="background: white; font-weight: bold; border-color: #059669; color: #065f46;">
+                <option value="ALL">合併總表 (功課 + 測驗 + 其他)</option>
+                <option value="HW">單獨：功課封面</option>
+                <option value="QUIZ">單獨：測驗封面</option>
+                <option value="OTHER">單獨：其他材料封面</option>
+              </select>
+            </div>
+            <div style="display: flex; gap: 10px; align-items: center;">
+              <strong>🌐 語言：</strong>
+              <label style="cursor:pointer;"><input type="radio" name="coverLang" value="EN" checked onchange="saveCoverSettings()"> 英文版</label>
+              <label style="cursor:pointer;"><input type="radio" name="coverLang" value="ZH" onchange="saveCoverSettings()"> 中文版</label>
+            </div>
           </div>
           
-          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
             <div class="number-stepper-box">
               <span>📄 首頁上限 :</span>
               <button class="stepper-btn" onclick="stepValue('FirstPage', -1)">−</button>
@@ -679,29 +827,29 @@
               <button class="stepper-btn" onclick="stepValue('NextPage', 1)">+</button>
               <span>行</span>
             </div>
+            <button class="btn-primary" onclick="prepareAndPrint()" style="padding: 9px 18px; background: #059669; font-size: 14px;">🖨️ 生成 A4 封面與列印</button>
           </div>
-
-          <button class="btn-primary" onclick="prepareAndPrint()" style="padding: 10px 18px; background: #059669; font-size: 14px;">🖨️ 生成 A4 封面與列印</button>
         </div>
 
         <table id="materialTable">
           <thead>
             <tr>
-              <th width="35"><input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)"></th>
-              <th width="55">班別</th>
+              <th width="32" style="text-align: center;" title="上下拖曳排序">排序</th>
+              <th width="32" style="text-align: center;"><input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)" title="全選/取消全選目前篩選清單"></th>
+              <th width="60">班別</th>
               <th width="95">時期</th>
-              <th width="55">歸類</th>
-              <th width="85">日期</th>
-              <th width="70">類型</th>
-              <th width="95">課題 / 單元</th>
+              <th width="52">歸類</th>
+              <th width="88">日期</th>
+              <th width="78">類型</th>
+              <th width="110">課題 / 單元</th>
               <th>項目名稱</th>
-              <th width="55" style="text-align: center; color: #1e40af;">已收回</th>
-              <th width="55" style="text-align: center; color: #047857;">已批改</th>
-              <th width="45">操作</th>
+              <th width="52" style="text-align: center; color: #1e40af;">已收回</th>
+              <th width="52" style="text-align: center; color: #047857;">已批改</th>
+              <th width="95" style="text-align: center;">操作</th>
             </tr>
           </thead>
           <tbody id="materialList">
-            <tr><td colspan="11" style="text-align: center;">請先登入。</td></tr>
+            <tr><td colspan="12" style="text-align: center;">請先登入。</td></tr>
           </tbody>
         </table>
       </div>
@@ -724,8 +872,30 @@
     let subjects = [];
     let types = [];
 
+    let sortableInstance = null;
+    let reorderTimer = null;
+
     let limitFirstPage = parseInt(localStorage.getItem('cfg_limit_first') || 18);
     let limitNextPage = parseInt(localStorage.getItem('cfg_limit_next') || 26);
+
+    // 安全 HTML 跳脫函數（防止自訂標籤或課題含單引號/特殊符號破壞畫面）
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // 取得本地今日 YYYY-MM-DD
+    function getTodayDateString() {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
 
     function setStatus(text, color = '#64748b') {
       const badge = document.getElementById('statusIndicator');
@@ -737,11 +907,22 @@
 
     document.getElementById('inputFirstPage').value = limitFirstPage;
     document.getElementById('inputNextPage').value = limitNextPage;
+    document.getElementById('itemDate').value = getTodayDateString();
 
     const savedTeacher = localStorage.getItem('app_current_teacher');
     if (savedTeacher) {
       document.getElementById('loginTeacher').value = savedTeacher;
     }
+
+    // 支援按下 Enter 鍵直接提交登入/註冊/變更密碼
+    ['loginTeacher', 'loginOldPin', 'loginPin'].forEach(id => {
+      document.getElementById(id).addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleAuthSubmit();
+        }
+      });
+    });
 
     // --- 切換 登入 / 註冊 / 變更 PIN 標籤 ---
     function switchTab(mode) {
@@ -849,7 +1030,7 @@
         // 2. 註冊反饋
         if (authMode === "register") {
           if (data.status === "success") {
-            alert("🎉 註冊成功！學期階段與材料類型已自動為您預設齊備，現在請切換至「教師登入」頁面。");
+            alert("🎉 註冊成功！已建立您的個人專屬工作表並載入預設清單，現在請直接登入。");
             switchTab('login');
           } else {
             errorMsg.innerText = data.message || "註冊失敗，請確認該代號是否已被使用。";
@@ -875,7 +1056,7 @@
         }
 
         // 順利登入
-        currentTeacher = teacher;
+        currentTeacher = data.teacher || teacher;
         currentPin = pin;
         localStorage.setItem('app_current_teacher', currentTeacher);
 
@@ -891,17 +1072,25 @@
         document.getElementById('main-content').style.display = "block";
         document.getElementById('activeTeacherName').innerText = currentTeacher;
         document.getElementById('teacherInitials').value = currentTeacher;
+        if (!document.getElementById('itemDate').value) {
+          document.getElementById('itemDate').value = getTodayDateString();
+        }
 
         const savedLang = localStorage.getItem('cfg_lang') || "EN";
-        document.querySelector(`input[name="coverLang"][value="${savedLang}"]`).checked = true;
+        const langRadio = document.querySelector(`input[name="coverLang"][value="${savedLang}"]`);
+        if (langRadio) langRadio.checked = true;
+
+        const savedMode = localStorage.getItem('cfg_cover_mode') || "ALL";
+        document.getElementById('coverMode').value = savedMode;
 
         renderSettings();
         renderTable();
+        initSortable();
         setStatus(`✅ 歡迎登入，${currentTeacher}`, "#16a34a");
 
       } catch (err) {
         console.error("驗證詳細錯誤:", err);
-        errorMsg.innerText = "連線失敗！請確認 SCRIPT_URL 設定無誤且 GAS 部署正常。";
+        errorMsg.innerText = "連線失敗！請確認 SCRIPT_URL 設定無誤且 GAS 已部署為新版本。";
         errorMsg.style.display = "block";
         setStatus("❌ 連線失敗", "#ef4444");
       } finally {
@@ -948,6 +1137,7 @@
       localStorage.setItem('cfg_teacher', currentTeacher);
       localStorage.setItem('cfg_lang', document.querySelector('input[name="coverLang"]:checked').value);
       localStorage.setItem('cfg_subject', document.getElementById('viewSubjectFilter').value);
+      localStorage.setItem('cfg_cover_mode', document.getElementById('coverMode').value);
     }
 
     async function syncSettingsToSheet() {
@@ -1020,8 +1210,8 @@
       }
       document.getElementById('newClassInput').value = '';
     }
-    function removeClass(c) {
-      classes = classes.filter(x => x !== c); renderSettings(); renderTable(); syncSettingsToSheet();
+    function removeClassByIdx(idx) {
+      classes.splice(idx, 1); renderSettings(); renderTable(); syncSettingsToSheet();
     }
     function addPeriod() {
       const val = document.getElementById('newPeriodInput').value.trim();
@@ -1030,8 +1220,8 @@
       }
       document.getElementById('newPeriodInput').value = '';
     }
-    function removePeriod(p) {
-      periods = periods.filter(x => x !== p); renderSettings(); renderTable(); syncSettingsToSheet();
+    function removePeriodByIdx(idx) {
+      periods.splice(idx, 1); renderSettings(); renderTable(); syncSettingsToSheet();
     }
     function addSubject() {
       const val = document.getElementById('newSubjectInput').value.trim();
@@ -1040,8 +1230,8 @@
       }
       document.getElementById('newSubjectInput').value = '';
     }
-    function removeSubject(s) {
-      subjects = subjects.filter(x => x !== s); renderSettings(); syncSettingsToSheet();
+    function removeSubjectByIdx(idx) {
+      subjects.splice(idx, 1); renderSettings(); syncSettingsToSheet();
     }
     function addType() {
       const val = document.getElementById('newTypeInput').value.trim();
@@ -1050,46 +1240,55 @@
       }
       document.getElementById('newTypeInput').value = '';
     }
-    function removeType(t) {
-      types = types.filter(x => x !== t); renderSettings(); syncSettingsToSheet();
+    function removeTypeByIdx(idx) {
+      types.splice(idx, 1); renderSettings(); syncSettingsToSheet();
     }
 
     function renderSettings() {
-      document.getElementById('classListTags').innerHTML = classes.map(c => `<span class="tag">${c} <span class="del" onclick="removeClass('${c}')">&times;</span></span>`).join('');
-      document.getElementById('periodListTags').innerHTML = periods.map(p => `<span class="tag">${p} <span class="del" onclick="removePeriod('${p}')">&times;</span></span>`).join('');
-      document.getElementById('subjectListTags').innerHTML = subjects.map(s => `<span class="tag">${s} <span class="del" onclick="removeSubject('${s}')">&times;</span></span>`).join('');
-      document.getElementById('typeListTags').innerHTML = types.map(t => `<span class="tag">${t} <span class="del" onclick="removeType('${t}')">&times;</span></span>`).join('');
+      // 使用索引刪除，徹底避免單引號或特殊字元引發語法錯誤
+      document.getElementById('classListTags').innerHTML = classes.map((c, i) => `<span class="tag">${escapeHtml(c)} <span class="del" onclick="removeClassByIdx(${i})">&times;</span></span>`).join('');
+      document.getElementById('periodListTags').innerHTML = periods.map((p, i) => `<span class="tag">${escapeHtml(p)} <span class="del" onclick="removePeriodByIdx(${i})">&times;</span></span>`).join('');
+      document.getElementById('subjectListTags').innerHTML = subjects.map((s, i) => `<span class="tag">${escapeHtml(s)} <span class="del" onclick="removeSubjectByIdx(${i})">&times;</span></span>`).join('');
+      document.getElementById('typeListTags').innerHTML = types.map((t, i) => `<span class="tag">${escapeHtml(t)} <span class="del" onclick="removeTypeByIdx(${i})">&times;</span></span>`).join('');
 
-      document.getElementById('itemClass').innerHTML = `<option value="所有班別">✨ 所有班別通用</option>` + classes.map(c => `<option value="${c}">${c}</option>`).join('');
-      document.getElementById('itemPeriod').innerHTML = `<option value="全年">🌟 全年 (Whole Year)</option>` + periods.map(p => `<option value="${p}">${p}</option>`).join('') + `<option value="">無 (留空)</option>`;
-      document.getElementById('itemType').innerHTML = types.length ? types.map(t => `<option value="${t}">${t}</option>`).join('') : `<option value="一般材料">一般材料</option>`;
+      const classOptionsHtml = `<option value="所有班別">✨ 所有班別通用</option>` + classes.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      const periodOptionsHtml = `<option value="全年">🌟 全年 (Whole Year)</option>` + periods.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('') + `<option value="">無 (留空)</option>`;
+      const typeOptionsHtml = types.length ? types.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('') : `<option value="一般材料">一般材料</option>`;
+
+      document.getElementById('itemClass').innerHTML = classOptionsHtml;
+      document.getElementById('itemPeriod').innerHTML = periodOptionsHtml;
+      document.getElementById('itemType').innerHTML = typeOptionsHtml;
 
       const viewFilter = document.getElementById('viewClassFilter');
       const currentSelectedClass = viewFilter.value || (classes[0] || '所有班別');
-      viewFilter.innerHTML = classes.length ? classes.map(c => `<option value="${c}">${c}</option>`).join('') : `<option value="所有班別">所有班別</option>`;
+      viewFilter.innerHTML = classes.length ? classes.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('') : `<option value="所有班別">所有班別</option>`;
       if (classes.includes(currentSelectedClass)) viewFilter.value = currentSelectedClass;
 
       const periodFilter = document.getElementById('viewPeriodFilter');
       const currentSelectedPeriod = periodFilter.value || (periods[0] || '全部時期');
-      periodFilter.innerHTML = periods.map(p => `<option value="${p}">${p}</option>`).join('') + `<option value="全部時期">全部時期 (All)</option>`;
+      periodFilter.innerHTML = periods.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('') + `<option value="全部時期">全部時期 (All)</option>`;
       if (periods.includes(currentSelectedPeriod) || currentSelectedPeriod === '全部時期') periodFilter.value = currentSelectedPeriod;
 
       const subjectFilter = document.getElementById('viewSubjectFilter');
       const savedSubject = localStorage.getItem('cfg_subject') || (subjects[0] || '');
-      subjectFilter.innerHTML = subjects.length ? subjects.map(s => `<option value="${s}">${s}</option>`).join('') : `<option value="">(尚未設定科目)</option>`;
+      subjectFilter.innerHTML = subjects.length ? subjects.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('') : `<option value="">(尚未設定科目)</option>`;
       if (subjects.includes(savedSubject)) subjectFilter.value = savedSubject;
     }
 
+    // ================= ➕ 新增 / ✏️ 編輯 / 🗑️ 刪除 邏輯 =================
     async function addMaterial() {
       const name = document.getElementById('itemName').value.trim();
       if (!name) return alert('請填寫項目名稱！');
 
+      const nextSortOrder = materials.length > 0 ? Math.max(...materials.map(m => m.sortOrder || 0)) + 1 : 1;
+
       const newItem = {
         id: Date.now(),
+        sortOrder: nextSortOrder,
         targetClass: document.getElementById('itemClass').value,
         period: document.getElementById('itemPeriod').value,
         category: document.getElementById('itemCategory').value,
-        date: document.getElementById('itemDate').value,
+        date: document.getElementById('itemDate').value || getTodayDateString(),
         type: document.getElementById('itemType').value,
         unit: document.getElementById('itemUnit').value.trim() || '-',
         name: name,
@@ -1103,27 +1302,116 @@
       setStatus("⏳ 上傳中...", "#2563eb");
 
       try {
-        await fetch(SCRIPT_URL, {
+        const res = await fetch(SCRIPT_URL, {
           method: 'POST',
           mode: 'cors',
           redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action: "add", teacher: currentTeacher, pin: currentPin, item: newItem })
         });
+        const data = await res.json();
+        if (data.status !== "success") throw new Error(data.message || "儲存失敗");
+
         materials.push(newItem);
         renderTable();
         document.getElementById('itemName').value = '';
-        setStatus(`✅ 已儲存至雲端`, "#16a34a");
+        setStatus(`✅ 已儲存至個人工作表`, "#16a34a");
       } catch (err) {
-        alert('儲存失敗');
+        alert('儲存失敗：' + err.message);
         setStatus("❌ 儲存失敗", "#ef4444");
       } finally {
         addBtn.disabled = false;
       }
     }
 
+    // 開啟單筆編輯視窗並確保保留不在當前選單內的舊值
+    function openEditModal(id) {
+      const item = materials.find(m => String(m.id) === String(id));
+      if (!item) return;
+
+      document.getElementById('editItemId').value = item.id;
+
+      // 填充班別選項
+      const editClassEl = document.getElementById('editClass');
+      const classOpts = ['所有班別', ...classes];
+      if (item.targetClass && !classOpts.includes(item.targetClass)) classOpts.push(item.targetClass);
+      editClassEl.innerHTML = classOpts.map(c => `<option value="${escapeHtml(c)}">${c === '所有班別' ? '✨ 所有班別通用' : escapeHtml(c)}</option>`).join('');
+      editClassEl.value = item.targetClass || '所有班別';
+
+      // 填充時期選項
+      const editPeriodEl = document.getElementById('editPeriod');
+      const periodOpts = ['全年', ...periods];
+      if (item.period && !periodOpts.includes(item.period)) periodOpts.push(item.period);
+      editPeriodEl.innerHTML = periodOpts.map(p => `<option value="${escapeHtml(p)}">${p === '全年' ? '🌟 全年 (Whole Year)' : escapeHtml(p)}</option>`).join('') + `<option value="">無 (留空)</option>`;
+      editPeriodEl.value = item.period || '';
+
+      // 填充材料類型選項
+      const editTypeEl = document.getElementById('editType');
+      const typeOpts = types.length ? [...types] : ['一般材料'];
+      if (item.type && !typeOpts.includes(item.type)) typeOpts.push(item.type);
+      editTypeEl.innerHTML = typeOpts.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+      editTypeEl.value = item.type || typeOpts[0];
+
+      document.getElementById('editCategory').value = item.category || '功課';
+      document.getElementById('editDate').value = item.date || '';
+      document.getElementById('editUnit').value = (item.unit === '-' ? '' : (item.unit || ''));
+      document.getElementById('editName').value = item.name || '';
+
+      document.getElementById('edit-modal-overlay').style.display = 'flex';
+    }
+
+    function closeEditModal() {
+      document.getElementById('edit-modal-overlay').style.display = 'none';
+    }
+
+    async function saveEditedMaterial() {
+      const id = document.getElementById('editItemId').value;
+      const name = document.getElementById('editName').value.trim();
+      if (!name) return alert('請填寫項目名稱！');
+
+      const item = materials.find(m => String(m.id) === String(id));
+      if (!item) return;
+
+      const updatedFields = {
+        id: item.id,
+        targetClass: document.getElementById('editClass').value,
+        period: document.getElementById('editPeriod').value,
+        category: document.getElementById('editCategory').value,
+        date: document.getElementById('editDate').value,
+        type: document.getElementById('editType').value,
+        unit: document.getElementById('editUnit').value.trim() || '-',
+        name: name
+      };
+
+      const saveBtn = document.getElementById('saveEditBtn');
+      saveBtn.disabled = true;
+      setStatus("⏳ 更新項目中...", "#2563eb");
+
+      try {
+        const res = await fetch(SCRIPT_URL, {
+          method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: "update", teacher: currentTeacher, pin: currentPin, item: updatedFields })
+        });
+        const data = await res.json();
+        if (data.status !== "success") throw new Error(data.message || "更新失敗");
+
+        Object.assign(item, updatedFields);
+        closeEditModal();
+        renderTable();
+        setStatus("✅ 項目細節已更新並同步", "#16a34a");
+      } catch (err) {
+        alert("更新失敗：" + err.message);
+        setStatus("❌ 更新失敗", "#ef4444");
+      } finally {
+        saveBtn.disabled = false;
+      }
+    }
+
     async function deleteMaterial(id) {
-      if (!confirm('確定要從雲端刪除這筆紀錄嗎？')) return;
+      if (!confirm('確定要從個人工作表刪除這筆紀錄嗎？')) return;
       setStatus("⏳ 刪除中...", "#2563eb");
       try {
         await fetch(SCRIPT_URL, {
@@ -1133,7 +1421,7 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action: "delete", teacher: currentTeacher, pin: currentPin, id: id })
         });
-        materials = materials.filter(m => m.id != id);
+        materials = materials.filter(m => String(m.id) !== String(id));
         renderTable();
         setStatus("✅ 刪除完成", "#16a34a");
       } catch (err) {
@@ -1142,7 +1430,7 @@
     }
 
     async function toggleCollected(id, checkbox) {
-      const item = materials.find(m => m.id == id);
+      const item = materials.find(m => String(m.id) === String(id));
       if (item) item.collected = checkbox.checked;
       try {
         await fetch(SCRIPT_URL, {
@@ -1156,7 +1444,7 @@
     }
 
     async function toggleGraded(id, checkbox) {
-      const item = materials.find(m => m.id == id);
+      const item = materials.find(m => String(m.id) === String(id));
       if (item) item.graded = checkbox.checked;
       try {
         await fetch(SCRIPT_URL, {
@@ -1170,61 +1458,180 @@
     }
 
     function toggleSelect(id, checkbox) {
-      const item = materials.find(m => m.id == id);
+      const item = materials.find(m => String(m.id) === String(id));
       if (item) item.selected = checkbox.checked;
     }
 
-    function toggleSelectAll(masterCheckbox) {
+    // 取得目前所有篩選器條件下的可見清單
+    function getVisibleMaterials() {
       const currentClass = document.getElementById('viewClassFilter').value;
       const currentPeriod = document.getElementById('viewPeriodFilter').value;
-      const visibleItems = materials.filter(m => {
+      const catFilter = document.getElementById('filterCategory').value;
+      const statusFilter = document.getElementById('filterStatus').value;
+      const keyword = document.getElementById('filterKeyword').value.trim().toLowerCase();
+
+      return materials.filter(m => {
         const matchClass = (m.targetClass === '所有班別' || m.targetClass === currentClass);
         const matchPeriod = (currentPeriod === '全部時期' || m.period === '全年' || m.period === currentPeriod);
-        return matchClass && matchPeriod;
+        if (!matchClass || !matchPeriod) return false;
+
+        const itemCat = m.category || '功課';
+        if (catFilter !== 'ALL' && itemCat !== catFilter) return false;
+
+        if (statusFilter === 'UNCOLLECTED' && m.collected) return false;
+        if (statusFilter === 'UNGRADED' && (!m.collected || m.graded)) return false;
+        if (statusFilter === 'GRADED' && !m.graded) return false;
+
+        if (keyword) {
+          const hay = `${m.type || ''} ${m.unit || ''} ${m.name || ''} ${m.date || ''}`.toLowerCase();
+          if (!hay.includes(keyword)) return false;
+        }
+        return true;
       });
+    }
+
+    function resetSubFilters() {
+      document.getElementById('filterCategory').value = 'ALL';
+      document.getElementById('filterStatus').value = 'ALL';
+      document.getElementById('filterKeyword').value = '';
+      renderTable();
+    }
+
+    function toggleSelectAll(masterCheckbox) {
+      const visibleItems = getVisibleMaterials();
       visibleItems.forEach(item => item.selected = masterCheckbox.checked);
       renderTable();
     }
 
     function renderTable() {
-      const currentClass = document.getElementById('viewClassFilter').value;
-      const currentPeriod = document.getElementById('viewPeriodFilter').value;
       const tbody = document.getElementById('materialList');
       tbody.innerHTML = '';
 
-      const filtered = materials.filter(m => {
-        const matchClass = (m.targetClass === '所有班別' || m.targetClass === currentClass);
-        const matchPeriod = (currentPeriod === '全部時期' || m.period === '全年' || m.period === currentPeriod);
-        return matchClass && matchPeriod;
-      });
+      const filtered = getVisibleMaterials();
+
+      // 更新全選框狀態
+      const selectAllEl = document.getElementById('selectAll');
+      if (selectAllEl) {
+        selectAllEl.checked = filtered.length > 0 && filtered.every(m => m.selected);
+      }
 
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="11" style="text-align: center; color: #94a3b8;">[${currentTeacher}] 此班別與時期暫無派發紀錄。</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" style="text-align: center; color: #94a3b8; padding: 18px;">[${escapeHtml(currentTeacher)}] 目前篩選條件下暫無課業紀錄。</td></tr>`;
         return;
       }
 
       filtered.forEach(item => {
         const tr = document.createElement('tr');
-        const periodDisplay = item.period ? (item.period === '全年' ? '🌟 全年' : item.period) : '<span style="color:#94a3b8;">無</span>';
+        tr.setAttribute('data-id', item.id);
+
+        const periodDisplay = item.period ? (item.period === '全年' ? '🌟 全年' : escapeHtml(item.period)) : '<span style="color:#94a3b8;">無</span>';
         let catColor = "#2563eb";
         if (item.category === "測驗") catColor = "#dc2626";
         if (item.category === "其他") catColor = "#4b5563";
 
+        const safeId = escapeHtml(item.id);
+
         tr.innerHTML = `
-          <td><input type="checkbox" ${item.selected ? 'checked' : ''} onchange="toggleSelect(${item.id}, this)"></td>
-          <td><span style="font-weight: 600; color: ${item.targetClass === '所有班別' ? '#059669' : '#2563eb'};">${item.targetClass}</span></td>
+          <td class="drag-handle" title="按住上下拖曳調整次序">☰</td>
+          <td style="text-align: center;"><input type="checkbox" ${item.selected ? 'checked' : ''} onchange="toggleSelect('${safeId}', this)"></td>
+          <td><span style="font-weight: 600; color: ${item.targetClass === '所有班別' ? '#059669' : '#2563eb'};">${escapeHtml(item.targetClass)}</span></td>
           <td>${periodDisplay}</td>
-          <td><span style="font-weight: bold; color: ${catColor};">${item.category || '功課'}</span></td>
-          <td>${item.date}</td>
-          <td>${item.type}</td>
-          <td>${item.unit}</td>
-          <td>${item.name}</td>
-          <td style="text-align: center;"><input type="checkbox" ${item.collected ? 'checked' : ''} onchange="toggleCollected(${item.id}, this)" title="標記已收回"></td>
-          <td style="text-align: center;"><input type="checkbox" ${item.graded ? 'checked' : ''} onchange="toggleGraded(${item.id}, this)" title="標記已批改"></td>
-          <td><button class="btn-danger" onclick="deleteMaterial(${item.id})">刪除</button></td>
+          <td><span style="font-weight: bold; color: ${catColor};">${escapeHtml(item.category || '功課')}</span></td>
+          <td>${escapeHtml(item.date)}</td>
+          <td>${escapeHtml(item.type)}</td>
+          <td>${escapeHtml(item.unit)}</td>
+          <td>${escapeHtml(item.name)}</td>
+          <td style="text-align: center;"><input type="checkbox" ${item.collected ? 'checked' : ''} onchange="toggleCollected('${safeId}', this)" title="標記已收回"></td>
+          <td style="text-align: center;"><input type="checkbox" ${item.graded ? 'checked' : ''} onchange="toggleGraded('${safeId}', this)" title="標記已批改"></td>
+          <td style="text-align: center; white-space: nowrap;">
+            <button class="btn-edit" onclick="openEditModal('${safeId}')">編輯</button>
+            <button class="btn-danger" onclick="deleteMaterial('${safeId}')">刪除</button>
+          </td>
         `;
         tbody.appendChild(tr);
       });
+    }
+
+    // ================= 🔀 拖曳排序與「篩選相對槽位交換」邏輯 =================
+    function initSortable() {
+      const tbody = document.getElementById('materialList');
+      if (sortableInstance) sortableInstance.destroy();
+
+      sortableInstance = new Sortable(tbody, {
+        handle: '.drag-handle',
+        animation: 150,
+        ghostClass: 'sortable-ghost',
+        onEnd: function () {
+          // 取得目前畫面上拖曳後的新 ID 順序
+          const domIds = Array.from(tbody.querySelectorAll('tr[data-id]')).map(tr => tr.getAttribute('data-id'));
+          if (domIds.length <= 1) return;
+
+          const idSet = new Set(domIds);
+          const itemMap = {};
+          materials.forEach(m => { itemMap[String(m.id)] = m; });
+
+          // 找出這些可見項目原本在總陣列 materials 中佔據的索引槽位（Slots），僅互換槽位內容，絕不影響其他隱藏班別順序
+          const slotIndices = [];
+          materials.forEach((m, idx) => {
+            if (idSet.has(String(m.id))) slotIndices.push(idx);
+          });
+
+          slotIndices.forEach((matIdx, i) => {
+            materials[matIdx] = itemMap[domIds[i]];
+          });
+
+          materials.forEach((m, idx) => { m.sortOrder = idx + 1; });
+          scheduleSaveOrder();
+        }
+      });
+    }
+
+    // 依日期重排目前可見項目並同步雲端
+    function sortByDateAndSave() {
+      const visible = getVisibleMaterials();
+      if (visible.length <= 1) return;
+      if (!confirm('確定要將目前顯示的課業依「派發日期」由舊到新重新排列嗎？')) return;
+
+      const sortedVisible = [...visible].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+      const visibleIds = new Set(visible.map(m => String(m.id)));
+
+      const slotIndices = [];
+      materials.forEach((m, idx) => {
+        if (visibleIds.has(String(m.id))) slotIndices.push(idx);
+      });
+
+      slotIndices.forEach((matIdx, i) => {
+        materials[matIdx] = sortedVisible[i];
+      });
+
+      materials.forEach((m, idx) => { m.sortOrder = idx + 1; });
+      renderTable();
+      scheduleSaveOrder(true);
+    }
+
+    function scheduleSaveOrder(immediate = false) {
+      setStatus("⏳ 排序已更新，準備同步...", "#2563eb");
+      if (reorderTimer) clearTimeout(reorderTimer);
+      reorderTimer = setTimeout(async () => {
+        try {
+          const orderedIds = materials.map(m => m.id);
+          await fetch(SCRIPT_URL, {
+            method: 'POST',
+            mode: 'cors',
+            redirect: 'follow',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: "reorder",
+              teacher: currentTeacher,
+              pin: currentPin,
+              orderedIds: orderedIds
+            })
+          });
+          setStatus("✅ 自訂課業次序已儲存至雲端", "#16a34a");
+        } catch (err) {
+          setStatus("❌ 排序同步失敗", "#ef4444");
+        }
+      }, immediate ? 100 : 1200);
     }
 
     function stepValue(type, offset) {
@@ -1263,7 +1670,7 @@
       inputEl.value = val;
     }
 
-    // ================= 準備並執行 A4 三表列印 =================
+    // ================= 🖨️ 準備並執行 A4 封面列印 =================
     function prepareAndPrint() {
       saveCoverSettings();
       const currentClass = document.getElementById('viewClassFilter').value;
@@ -1271,6 +1678,7 @@
       const rawSubject = document.getElementById('viewSubjectFilter').value;
       const teacher = document.getElementById('teacherInitials').value;
       const isEnglish = document.querySelector('input[name="coverLang"]:checked').value === "EN";
+      const coverMode = document.getElementById('coverMode').value; // "ALL", "HW", "QUIZ", "OTHER"
 
       const MAX_FIRST_PAGE_UNITS = limitFirstPage;
       const MAX_NEXT_PAGE_UNITS = limitNextPage;
@@ -1281,16 +1689,12 @@
         displaySubject = isEnglish ? parts[1].trim() : parts[0].trim();
       }
 
+      // 依據班別、時期與勾選狀態篩選（維持老師在 materials 中拖曳好的先後次序！）
       const selectedItems = materials.filter(m => {
         const matchClass = (m.targetClass === '所有班別' || m.targetClass === currentClass);
         const matchPeriod = (currentPeriod === '全部時期' || m.period === '全年' || m.period === currentPeriod);
         return matchClass && matchPeriod && m.selected;
       });
-
-      if (selectedItems.length === 0) {
-        alert(`請先勾選至少一項要納入封面的材料！`);
-        return;
-      }
 
       const displayPeriodText = (currentPeriod === '全部時期') ? (isEnglish ? 'Whole Year' : '全年度') : currentPeriod;
 
@@ -1305,15 +1709,19 @@
         else homeworkItems.push(item);
       });
 
-      const sortByDate = (a, b) => (a.date || "").localeCompare(b.date || "");
-      homeworkItems.sort(sortByDate);
-      quizItems.sort(sortByDate);
-      otherItems.sort(sortByDate);
-
       const formatPrintDate = (rawDate) => {
         if (!rawDate) return "";
         const parts = rawDate.split('-');
         return parts.length === 3 ? `${parseInt(parts[2])}/${parseInt(parts[1])}/${parts[0]}` : rawDate;
+      };
+
+      // 組合課題欄內容：同時印出「類型」、「課題/單元」、「項目名稱」
+      const formatTopicText = (item) => {
+        const typePart = item.type ? `[${escapeHtml(item.type)}] ` : '';
+        const hasUnit = item.unit && item.unit.trim() !== '' && item.unit.trim() !== '-';
+        const unitPart = hasUnit ? `${escapeHtml(item.unit.trim())} - ` : '';
+        const namePart = escapeHtml(item.name || '');
+        return `${typePart}${unitPart}${namePart}`;
       };
 
       const makeHeaderHtml = (type) => {
@@ -1333,8 +1741,8 @@
         return `
           <tr>
             <td class="center-col">${index + 1}</td>
-            <td class="center-col">${formatPrintDate(item.date)}</td>
-            <td>${item.unit !== '-' ? item.unit + ' ' : ''}${item.name}${basicBox}</td>
+            <td class="center-col">${escapeHtml(formatPrintDate(item.date))}</td>
+            <td>${formatTopicText(item)}${basicBox}</td>
             <td class="center-col"></td>
             <td class="center-col">/</td>
             <td class="center-col"></td>
@@ -1342,23 +1750,49 @@
         `;
       };
 
+      // 依據封面模式組裝表格區塊（單獨模式自動隱藏 A/B/C 編號前綴）
+      const isCombined = (coverMode === 'ALL');
       const blocks = [];
-      if (homeworkItems.length > 0) {
-        blocks.push({ type: 'hw', title: isEnglish ? 'A. HomeWorks' : 'A. 功課', rows: homeworkItems.map((item, idx) => makeRowHtml(item, idx, 'hw')) });
+
+      if ((coverMode === 'ALL' || coverMode === 'HW') && homeworkItems.length > 0) {
+        const title = isCombined
+          ? (isEnglish ? 'A. HomeWorks' : 'A. 功課')
+          : (isEnglish ? 'HomeWorks' : '功課紀錄');
+        blocks.push({ type: 'hw', title, rows: homeworkItems.map((item, idx) => makeRowHtml(item, idx, 'hw')) });
       }
-      if (quizItems.length > 0) {
-        blocks.push({ type: 'quiz', title: isEnglish ? 'B. Quizzes' : 'B. 測驗', rows: quizItems.map((item, idx) => makeRowHtml(item, idx, 'quiz')) });
+      if ((coverMode === 'ALL' || coverMode === 'QUIZ') && quizItems.length > 0) {
+        const title = isCombined
+          ? (isEnglish ? 'B. Quizzes' : 'B. 測驗')
+          : (isEnglish ? 'Quizzes' : '測驗紀錄');
+        blocks.push({ type: 'quiz', title, rows: quizItems.map((item, idx) => makeRowHtml(item, idx, 'quiz')) });
       }
-      if (otherItems.length > 0) {
-        blocks.push({ type: 'other', title: isEnglish ? 'C. Others' : 'C. 其他材料', rows: otherItems.map((item, idx) => makeRowHtml(item, idx, 'other')) });
+      if ((coverMode === 'ALL' || coverMode === 'OTHER') && otherItems.length > 0) {
+        const title = isCombined
+          ? (isEnglish ? 'C. Others' : 'C. 其他材料')
+          : (isEnglish ? 'Learning Materials' : '其他教學材料紀錄');
+        blocks.push({ type: 'other', title, rows: otherItems.map((item, idx) => makeRowHtml(item, idx, 'other')) });
       }
 
+      if (blocks.length === 0) {
+        const modeLabelMap = {
+          ALL: '任何類別',
+          HW: '「功課」類別',
+          QUIZ: '「測驗」類別',
+          OTHER: '「其他」類別'
+        };
+        alert(`⚠️ 目前班別與時期下，沒有勾選任何屬於${modeLabelMap[coverMode]}的材料，無法生成空白封面！`);
+        return;
+      }
+
+      // 分頁切割與續頁標題修正（確保只有跨頁後的第 2 段起才加上 (續) / (Cont.)）
       const pages = [];
       let currentPage = { isFirst: true, sections: [] };
       let currentUnits = 0;
 
       blocks.forEach(block => {
         let blockRows = [...block.rows];
+        let isContinuation = false;
+
         while (blockRows.length > 0) {
           const limit = currentPage.isFirst ? MAX_FIRST_PAGE_UNITS : MAX_NEXT_PAGE_UNITS;
           const remainingUnits = limit - currentUnits - 3;
@@ -1373,10 +1807,11 @@
           const sliceRows = blockRows.splice(0, remainingUnits);
           currentPage.sections.push({
             type: block.type,
-            title: block.title + (blockRows.length > 0 && sliceRows.length < block.rows.length ? (isEnglish ? ' (Cont.)' : ' (續)') : ''),
+            title: block.title + (isContinuation ? (isEnglish ? ' (Cont.)' : ' (續)') : ''),
             rows: sliceRows
           });
           currentUnits += sliceRows.length + 3;
+          isContinuation = true;
 
           if (blockRows.length > 0) {
             pages.push(currentPage);
@@ -1392,7 +1827,18 @@
       printArea.innerHTML = '';
 
       const schoolTitle = isEnglish ? "HHCKLA Buddhist Leung Chik Wai College" : "香海正覺蓮社佛教梁植偉中學";
-      const coverSubtitle = isEnglish ? "HomeWorks & Quizzes Cover Page" : "功課小測查核紀錄表";
+
+      // 依據封面模式智慧對應副標題
+      let coverSubtitle = "";
+      if (coverMode === "HW") {
+        coverSubtitle = isEnglish ? "HomeWorks Cover Page" : "功課查核紀錄表";
+      } else if (coverMode === "QUIZ") {
+        coverSubtitle = isEnglish ? "Quizzes Cover Page" : "小測查核紀錄表";
+      } else if (coverMode === "OTHER") {
+        coverSubtitle = isEnglish ? "Learning Materials Cover Page" : "教學材料查核紀錄表";
+      } else {
+        coverSubtitle = isEnglish ? "HomeWorks & Quizzes Cover Page" : "功課小測查核紀錄表";
+      }
 
       pages.forEach((p, pageIdx) => {
         const pageDiv = document.createElement('div');
@@ -1402,19 +1848,19 @@
         if (p.isFirst) {
           pageHtml += `
             <div class="print-title">${schoolTitle}</div>
-            <div class="print-subject">${displaySubject}</div>
+            <div class="print-subject">${escapeHtml(displaySubject)}</div>
             <div class="print-subtitle">${coverSubtitle}</div>
             <div class="print-meta-row">
               <div>${isEnglish ? 'Name : ________________________' : '姓名：________________________'}</div>
-              <div>${isEnglish ? 'Class :' : '班別：'} <span style="text-decoration: underline; font-weight: bold;">${currentClass}</span> ( _________ )</div>
-              <div>${isEnglish ? 'Period :' : '時期：'} <span style="text-decoration: underline; font-weight: bold;">${displayPeriodText}</span></div>
+              <div>${isEnglish ? 'Class :' : '班別：'} <span style="text-decoration: underline; font-weight: bold;">${escapeHtml(currentClass)}</span> ( _________ )</div>
+              <div>${isEnglish ? 'Period :' : '時期：'} <span style="text-decoration: underline; font-weight: bold;">${escapeHtml(displayPeriodText)}</span></div>
             </div>
           `;
         } else {
           pageHtml += `
             <div style="display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid black; padding-bottom: 4px; margin-bottom: 12px;">
               <span style="font-weight: bold; font-size: 15px;">${coverSubtitle} ${isEnglish ? '(Continued)' : '(續頁)'}</span>
-              <span style="font-size: 13px;">${isEnglish ? 'Class' : '班別'}: <strong>${currentClass}</strong> | ${displaySubject} | ${isEnglish ? 'Period' : '時期'}: <strong>${displayPeriodText}</strong></span>
+              <span style="font-size: 13px;">${isEnglish ? 'Class' : '班別'}: <strong>${escapeHtml(currentClass)}</strong> | ${escapeHtml(displaySubject)} | ${isEnglish ? 'Period' : '時期'}: <strong>${escapeHtml(displayPeriodText)}</strong></span>
             </div>
           `;
         }
@@ -1439,7 +1885,7 @@
                 <label><input type="checkbox"> ${isEnglish ? 'Corrections' : '已全部改正'}</label>
               </div>
               <div class="print-signatures">
-                <div>${isEnglish ? 'Checked by Class Teacher :' : '科任老師查核：'} ________________ (<span id="lblTeacherCode">${teacher}</span>)</div>
+                <div>${isEnglish ? 'Checked by Class Teacher :' : '科任老師查核：'} ________________ (<span id="lblTeacherCode">${escapeHtml(teacher)}</span>)</div>
               </div>
             </div>
           `;
